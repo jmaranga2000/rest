@@ -8,5 +8,5 @@ export default async function Page({ params }: { params: Promise<{ key: string }
   const { key } = await params;
   const board = await getDisplayBoard(await getDb(), key);
   if (!board) notFound();
-  return <DisplayBoardView board={board} />;
+  return <DisplayBoardView board={board} displayKey={key} />;
 }

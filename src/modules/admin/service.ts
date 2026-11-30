@@ -12,6 +12,7 @@ import { isPermission, type Permission } from "@/platform/rbac/permissions";
 import { requireBranch } from "@/platform/rbac/guard";
 import { createTerminalPairing, setUserPin } from "@/modules/identity/auth.service";
 import { nowIso } from "@/platform/dates";
+import { latestEventId } from "@/platform/events/outbox";
 import { z } from "zod";
 import type { areaSchema, branchSchema, inviteSchema, orgProfileSchema, roleSchema, settingsSchema, staffSchema, tableSchema, terminalSchema } from "./schema";
 
@@ -337,7 +338,7 @@ export interface BoardOrder { number: string; type: string; openedAt: string; it
 export interface BoardMenuGroup { name: string; items: { id: string; name: string; description: string; priceMinor: number; imageUrl: string | null }[] }
 export interface DisplayBoard {
   branchName: string; orgName: string; logoUrl: string | null; city: string | null; currency: string; locale: string; timezone: string;
-  waiting: BoardOrder[]; ready: BoardOrder[]; menu: BoardMenuGroup[];
+  eventCursor: number; waiting: BoardOrder[]; ready: BoardOrder[]; menu: BoardMenuGroup[];
   slides: { id: string; title: string; body: string; imageUrl: string | null; accent: string; durationS: number }[];
 }
 /** Public (unauthenticated) customer board, addressed by the branch's secret display key. Exposes order numbers, item names and the public menu only: no customer data, no totals. */
@@ -349,6 +350,7 @@ export async function getDisplayBoard(db: Db, key: string): Promise<DisplayBoard
     db.col<Doc & { status: string }>("subscriptions").findOne({ orgId: b.orgId }),
   ]);
   if (!org || org.status !== "active" || !sub || !["trialing", "active", "past_due"].includes(sub.status)) return null;
+  const eventCursor = await latestEventId(db, b.orgId, b.id);
   const since = new Date(Date.now() - 36 * 3600_000).toISOString().slice(0, 10);
   const orders = await db.col<Doc & { number: string; type: string; openedAt: string }>("orders").find({ orgId: b.orgId, branchId: b.id, status: { $in: ["open", "closed"] }, businessDate: { $gte: since } }, { sort: { openedAt: 1, id: 1 } });
   const items = orders.length ? await db.col<Doc & { orderId: string; name: string; qty: number; status: string }>("orderItems").find({ orgId: b.orgId, orderId: { $in: orders.map((o) => o.id) }, status: { $in: ["sent", "preparing", "ready"] } }) : [];
@@ -375,6 +377,6 @@ export async function getDisplayBoard(db: Db, key: string): Promise<DisplayBoard
   const slides = slideDocs.filter((s) => !s.branchId || s.branchId === b.id).sort((x, y) => Number(x.sortOrder) - Number(y.sortOrder) || (x.createdAt < y.createdAt ? -1 : 1));
   return {
     branchName: b.name, orgName: org.name, logoUrl: org.logoUrl ?? null, city: b.city ?? null, currency: org.currency, locale: org.locale, timezone: b.timezone ?? org.timezone,
-    waiting, ready, menu, slides: slides.map((x) => ({ id: x.id, title: x.title, body: x.body ?? "", imageUrl: x.imageUrl ?? null, accent: x.accent, durationS: Number(x.durationS) })),
+    eventCursor, waiting, ready, menu, slides: slides.map((x) => ({ id: x.id, title: x.title, body: x.body ?? "", imageUrl: x.imageUrl ?? null, accent: x.accent, durationS: Number(x.durationS) })),
   };
 }

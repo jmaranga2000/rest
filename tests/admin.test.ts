@@ -104,9 +104,11 @@ test("customer display board shows only numbers, splits preparing/ready, rejects
   await orders.sendToKitchen(ctx, o.id);
   let board = await admin.getDisplayBoard(t.db, key);
   assert.deepEqual(board!.waiting.map((x) => x.number), [o.number]); assert.deepEqual(board!.waiting[0]!.items, [{ name: "Tea", qty: 1 }]); assert.deepEqual(board!.ready, []); assert.equal(board!.slides.length, 1); assert.equal(board!.slides[0]!.imageUrl, "https://images.example.com/special.webp");
+  assert.ok((await t.db.col<{ id: string; topic: string; type: string; payload: { orderId: string } }>("events").find({ orgId: t.orgId, branchId: t.branchId })).some((e) => e.topic === "display" && e.type === "order.sent" && e.payload.orderId === o.id));
   assert.deepEqual(board!.menu.map((g) => [g.name, g.items.map((i) => i.name)]), [["M", ["Tea"]]]);
   await orders.bumpOrder(ctx, o.id, "ready");
   board = await admin.getDisplayBoard(t.db, key);
   assert.deepEqual(board!.ready.map((x) => x.number), [o.number]); assert.deepEqual(board!.waiting, []);
+  assert.ok((await t.db.col<{ id: string; topic: string; type: string; payload: { orderId: string } }>("events").find({ orgId: t.orgId, branchId: t.branchId })).some((e) => e.topic === "display" && e.type === "item.ready" && e.payload.orderId === o.id));
   assert.equal(await admin.getDisplayBoard(t.db, "nope"), null);
 });

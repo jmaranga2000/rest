@@ -33,7 +33,7 @@ export function KitchenBoard({ branchId, branchName, tickets, stations, station,
             <div className="min-w-0 truncate font-semibold">Kitchen · {branchName}</div>
             <Badge tone="primary">{tickets.length} ticket{tickets.length === 1 ? "" : "s"}</Badge>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-2 sm:order-3 sm:ml-auto"><LiveRefresh branchId={branchId} topics={["kitchen"]} /><ThemeToggle compactOnMobile /></div>
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:order-3 sm:ml-auto"><LiveRefresh branchId={branchId} topics={["kitchen"]} fallbackSeconds={2} /><ThemeToggle compactOnMobile /></div>
         </div>
         <nav className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto sm:order-2 sm:ml-4 sm:flex-1" aria-label="Stations">
           {[{ id: "", name: "All stations" }, ...stations].map((s) => (

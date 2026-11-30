@@ -9,12 +9,42 @@ const TYPE_LABEL: Record<string, string> = { dine_in: "Dine in", takeaway: "Take
 const MENU_SCROLL_PX_PER_MS = 0.04;
 
 /** Customer-facing screen for a TV or tablet. Public, no login, always dark. Refreshes itself every few seconds. */
-export function DisplayBoardView({ board, now: initialNow }: { board: DisplayBoard; now?: string }) {
+export function DisplayBoardView({ board, displayKey, now: initialNow }: { board: DisplayBoard; displayKey: string; now?: string }) {
   const router = useRouter();
   const [now, setNow] = useState(() => (initialNow ? new Date(initialNow) : new Date()));
   const [slideIx, setSlideIx] = useState(0);
 
-  useEffect(() => { const t = setInterval(() => router.refresh(), 5000); return () => clearInterval(t); }, [router]);
+  const eventCursor = useRef(board.eventCursor);
+  useEffect(() => {
+    eventCursor.current = Math.max(eventCursor.current, board.eventCursor);
+  }, [board.eventCursor]);
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/display/${encodeURIComponent(displayKey)}/events?after=${eventCursor.current}`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`Display event poll failed with status ${response.status}`);
+        const result = await response.json() as { events: unknown[]; cursor: number };
+        if (stopped) return;
+        if (!Array.isArray(result.events) || !Number.isSafeInteger(result.cursor) || result.cursor < eventCursor.current) {
+          throw new Error("Display event poll returned an invalid response.");
+        }
+        eventCursor.current = result.cursor;
+        if (result.events.length) router.refresh();
+      } catch (error) {
+        if (!stopped) console.error("Customer display event poll failed.", error);
+      }
+      if (!stopped) timer = setTimeout(poll, 1500);
+    };
+    void poll();
+    const fallback = setInterval(() => router.refresh(), 30_000);
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      clearInterval(fallback);
+    };
+  }, [displayKey, router]);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(t); }, []);
 
   const slide = board.slides.length ? board.slides[slideIx % board.slides.length]! : null;
@@ -120,22 +150,32 @@ function Promo({ slide, hero, count, index }: { slide: DisplayBoard["slides"][nu
   );
 }
 
-/** The menu auto-scrolls when it is taller than the column, pausing at each end. */
+/** The menu loops downward continuously when it is taller than the column. */
 function Menu({ board }: { board: DisplayBoard }) {
   const box = useRef<HTMLDivElement>(null);
+  const firstCopy = useRef<HTMLDivElement>(null);
+  const [looping, setLooping] = useState(false);
   useEffect(() => {
-    const el = box.current; if (!el) return;
-    let dir = 1; let raf = 0; let lastTime = 0;
+    const el = box.current; const copy = firstCopy.current;
+    if (!el || !copy) return;
+    let raf = 0; let lastTime = 0;
+    let hasOverflow = false;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tick = (time: number) => {
-      const max = el.scrollHeight - el.clientHeight;
+      const copyHeight = copy.scrollHeight;
       const elapsed = lastTime ? time - lastTime : 0;
       lastTime = time;
+      const needsLoop = copyHeight > el.clientHeight + 4;
+      if (needsLoop !== hasOverflow) {
+        hasOverflow = needsLoop;
+        setLooping(needsLoop);
+      }
       const paused = reducedMotion.matches || document.hidden || el.contains(document.activeElement);
-      if (max > 4 && !paused) {
-        el.scrollTop = Math.max(0, Math.min(max, el.scrollTop + elapsed * MENU_SCROLL_PX_PER_MS * dir));
-        if (el.scrollTop >= max && dir > 0) dir = -1;
-        else if (el.scrollTop <= 0 && dir < 0) dir = 1;
+      if (needsLoop && !paused) {
+        const next = el.scrollTop + elapsed * MENU_SCROLL_PX_PER_MS;
+        el.scrollTop = next >= copyHeight ? next % copyHeight : next;
+      } else if (!needsLoop) {
+        el.scrollTop = 0;
       }
       raf = requestAnimationFrame(tick);
     };
@@ -145,23 +185,27 @@ function Menu({ board }: { board: DisplayBoard }) {
   return (
     <section className="flex min-h-0 flex-col rounded-3xl border border-white/10 bg-white/[0.03] p-5" aria-label="Menu">
       <div className="flex items-baseline justify-between"><h2 className="text-sm font-extrabold uppercase tracking-[0.25em] text-white/85">Our menu</h2><span className="text-xs text-sky-300/80">Freshly prepared to order</span></div>
-      <div ref={box} className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain [scrollbar-width:none]">
-        {board.menu.map((g) => (
-          <div key={g.name}>
-            <div className="mb-2 flex items-center gap-3"><h3 className="text-lg font-extrabold uppercase tracking-wider text-orange-400">{g.name}</h3><span className="h-px flex-1 bg-white/10" /></div>
-            <ul className="space-y-2">
-              {g.items.map((i) => (
-                <li key={i.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#101a4a]/60 p-2.5">
-                  {i.imageUrl
-                    // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={i.imageUrl} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
-                    : <div className="grid size-16 shrink-0 place-items-center rounded-xl bg-sky-500/15 text-2xl text-sky-200"><LuUtensils aria-hidden /></div>}
-                  <div className="min-w-0 flex-1"><div className="truncate text-base font-bold">{i.name}</div>{i.description ? <div className="line-clamp-2 text-xs text-white/60">{i.description}</div> : null}</div>
-                  <div className="num shrink-0 text-base font-bold tabular-nums">{formatMoney(i.priceMinor, board.currency, { hideZeroDecimals: true, locale: board.locale })}</div>
-                </li>))}
-            </ul>
-          </div>))}
-        {!board.menu.length ? <p className="py-10 text-center text-white/45">Menu coming soon</p> : null}
+      <div ref={box} className="mt-3 min-h-0 flex-1 overflow-y-hidden">
+        {Array.from({ length: looping ? 2 : 1 }, (_, copy) => (
+          <div key={copy} ref={copy === 0 ? firstCopy : undefined} className="space-y-4" aria-hidden={copy === 1 || undefined}>
+            {board.menu.map((g) => (
+              <div key={g.name}>
+                <div className="mb-2 flex items-center gap-3"><h3 className="text-lg font-extrabold uppercase tracking-wider text-orange-400">{g.name}</h3><span className="h-px flex-1 bg-white/10" /></div>
+                <ul className="space-y-2">
+                  {g.items.map((i) => (
+                    <li key={i.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#101a4a]/60 p-2.5">
+                      {i.imageUrl
+                        // eslint-disable-next-line @next/next/no-img-element
+                        ? <img src={i.imageUrl} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
+                        : <div className="grid size-16 shrink-0 place-items-center rounded-xl bg-sky-500/15 text-2xl text-sky-200"><LuUtensils aria-hidden /></div>}
+                      <div className="min-w-0 flex-1"><div className="truncate text-base font-bold">{i.name}</div>{i.description ? <div className="line-clamp-2 text-xs text-white/60">{i.description}</div> : null}</div>
+                      <div className="num shrink-0 text-base font-bold tabular-nums">{formatMoney(i.priceMinor, board.currency, { hideZeroDecimals: true, locale: board.locale })}</div>
+                    </li>))}
+                </ul>
+              </div>))}
+            {!board.menu.length ? <p className="py-10 text-center text-white/45">Menu coming soon</p> : null}
+          </div>
+        ))}
       </div>
     </section>
   );

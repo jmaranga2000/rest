@@ -297,7 +297,7 @@ export async function sendToKitchen(ctx: Ctx, orderId: string, only?: { itemIds:
   await items.update({ orgId: ctx.org.id, orderId, status: "held", id: { $in: held.map((h) => h.id) } }, { $set: { status: "sent", round, sentAt: now } });
   await consumeForOrderItems(ctx, { branchId: order.branchId, orderId, lines: held.map((h) => ({ productId: h.productId, qty: Number(h.qty) })) });
   await ctx.db.col("orders").update({ orgId: ctx.org.id, id: orderId }, { $inc: { version: 1 }, $set: { updatedAt: now } });
-  await announce(ctx, order, "order.sent", ["orders", "kitchen"], { round });
+  await announce(ctx, order, "order.sent", ["orders", "kitchen", "display"], { round });
   return getOrder(ctx, orderId);
 }
 
