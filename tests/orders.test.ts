@@ -69,6 +69,25 @@ test("held item quantity can be increased and reprices the order", async () => {
   assert.equal(updated.totalMinor, 232000);
 });
 
+test("dine-in table order and selected items are created atomically", async () => {
+  const { t, ctx, burger } = await setup();
+  const tableId = newId("table");
+  await t.db.col("diningTables").insert({ id: tableId, orgId: t.orgId, branchId: t.branchId, label: "T1", seats: 4, sortOrder: 0, isActive: true });
+  const input = { branchId: t.branchId, type: "dine_in" as const, tableId, clientKey: "dine-in-atomic" };
+
+  await assert.rejects(() => orders.openOrderWithItems(ctx, input, [{ productId: "missing", qty: 1 }]), /Product/);
+  assert.equal(await t.db.col("orders").count({ orgId: t.orgId, tableId, status: "open" }), 0);
+
+  const created = await orders.openOrderWithItems(ctx, input, [{ productId: burger.id, qty: 1 }]);
+  assert.equal(created.tableLabel, "T1");
+  assert.equal(created.items.length, 1);
+  assert.equal(created.items[0]!.productId, burger.id);
+
+  const retried = await orders.openOrderWithItems(ctx, input, [{ productId: burger.id, qty: 1 }]);
+  assert.equal(retried.id, created.id);
+  assert.equal(retried.items.length, 1);
+});
+
 test("table is exclusive and shift variance is computed", async () => {
   const { t, ctx, burger } = await setup();
   const tbl = newId("table");

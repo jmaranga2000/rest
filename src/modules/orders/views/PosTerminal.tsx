@@ -13,7 +13,7 @@ import { ThemeToggle } from "@/ui/ThemeToggle";
 import { formatMoney } from "@/platform/money";
 import type { Catalog, CatalogProduct } from "@/modules/menu/service";
 import { effectivePrice } from "@/modules/menu/pricing";
-import { addItemsAction, openOrderAction, removeItemAction, sendToKitchenAction, updateItemAction } from "../actions";
+import { addItemsAction, openOrderAction, openOrderWithItemsAction, removeItemAction, sendToKitchenAction, updateItemAction } from "../actions";
 import { ITEM_STATUS_LABEL, type OrderView } from "../types";
 import type { TableState } from "../service";
 import { ConfigureDialog, CustomerDialog, DiscountDialog, PayDialog, VoidDialog } from "./PosDialogs";
@@ -111,22 +111,15 @@ export function PosTerminal(p: PosProps) {
       if (!pendingDineInItems) go(table.orderId);
       return;
     }
-    run(openOrderAction, { branchId: p.branchId, type: "dine_in", tableId, clientKey: crypto.randomUUID() }, {
+    run(openOrderWithItemsAction, { branchId: p.branchId, type: "dine_in", tableId, clientKey: crypto.randomUUID(), items: pendingDineInItems ?? [] }, {
       refresh: false,
-      onDone: (opened) => {
-        const createdOrder = opened as OrderView;
+      onDone: (created) => {
+        const createdOrder = created as OrderView;
         setOptimisticOrder(createdOrder);
+        setPendingDineInItems(null);
+        setPendingAdd(null);
         router.push(`/pos?order=${createdOrder.id}`);
-        if (!pendingDineInItems) return router.refresh();
-        run(addItemsAction, { orderId: createdOrder.id, items: pendingDineInItems }, {
-          onDone: (updated) => {
-            setOptimisticOrder(updated as OrderView);
-            setPendingDineInItems(null);
-            setPendingAdd(null);
-            router.refresh();
-          },
-          onError: () => { setPendingDineInItems(null); setPendingAdd(null); },
-        });
+        router.refresh();
       },
     });
   }

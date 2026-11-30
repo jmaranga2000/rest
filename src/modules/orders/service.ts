@@ -248,6 +248,21 @@ export async function addItems(ctx: Ctx, orderId: string, items: AddItemInput[],
   return getOrder(ctx, orderId);
 }
 
+/** Opens a table order and attaches its initial items atomically. */
+export async function openOrderWithItems(ctx: Ctx, input: OpenOrderInput, items: AddItemInput[]): Promise<OrderView> {
+  requirePermission(ctx, "orders.create");
+  return ctx.db.tx(async (db) => {
+    const txCtx = { ...ctx, db };
+    if (input.clientKey) {
+      const existing = await db.col<OrderDoc>("orders").findOne({ orgId: ctx.org.id, clientKey: input.clientKey });
+      if (existing) return getOrder(txCtx, existing.id);
+    }
+    const opened = await openOrder(txCtx, input);
+    if (items.length) await addItems(txCtx, opened.id, items);
+    return getOrder(txCtx, opened.id);
+  });
+}
+
 async function loadItem(ctx: Ctx, itemId: string) {
   const it = await ctx.db.col<ItemDoc>("orderItems").findOne({ orgId: ctx.org.id, id: itemId });
   if (!it) throw new NotFoundError("Order item");

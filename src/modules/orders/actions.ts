@@ -4,6 +4,7 @@ import * as s from "./service";
 import * as z from "./schema";
 
 export const openOrderAction = defineAction({ schema: z.openOrderSchema, permission: "orders.create", handler: (c, i) => s.openOrder(c, i) });
+export const openOrderWithItemsAction = defineAction({ schema: z.openOrderWithItemsSchema, permission: "orders.create", handler: (c, { items, ...i }) => s.openOrderWithItems(c, i, items) });
 export const addItemsAction = defineAction({ schema: z.addItemsSchema, permission: "orders.create", handler: (c, i) => s.addItems(c, i.orderId, i.items) });
 export const updateItemAction = defineAction({ schema: z.updateItemSchema, permission: "orders.create", handler: (c, i) => s.updateItem(c, i.itemId, { qty: i.qty, note: i.note }) });
 export const removeItemAction = defineAction({ schema: z.itemIdSchema, permission: "orders.create", handler: (c, i) => s.removeHeldItem(c, i.itemId) });

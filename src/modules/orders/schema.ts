@@ -15,6 +15,7 @@ export const addItemSchema = z.object({
 });
 export type AddItemInput = z.infer<typeof addItemSchema>;
 export const addItemsSchema = z.object({ orderId: zId, items: z.array(addItemSchema).min(1).max(60) });
+export const openOrderWithItemsSchema = openOrderSchema.extend({ items: z.array(addItemSchema).max(60).default([]) });
 
 export const paySchema = z.object({
   orderId: zId, method: z.enum(METHODS), amountMinor: moneyMinor.refine((n) => n > 0, "Amount must be positive"),
