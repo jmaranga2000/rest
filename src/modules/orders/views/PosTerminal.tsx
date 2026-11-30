@@ -264,7 +264,10 @@ export function PosTerminal(p: PosProps) {
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-line p-3">
                 {p.can.discount ? <Button variant="outline" icon={<LuPercent className="size-4" />} onClick={() => setDialog("discount")} disabled={!live.length}>Discount</Button> : <span />}
-                <Button variant="soft" icon={<LuChefHat className="size-4" />} onClick={() => run(sendToKitchenAction, { orderId: order.id }, { success: "Sent to kitchen" })} disabled={!held || pending}>Send{held ? ` (${held})` : ""}</Button>
+                <Button variant="soft" icon={<LuChefHat className="size-4" />} onClick={() => run(sendToKitchenAction, { orderId: order.id }, {
+                  success: "Sent to kitchen",
+                  onDone: (updated) => { setOptimisticOrder(updated as OrderView); setView("menu"); },
+                })} disabled={!held || pending}>Send{held ? ` (${held})` : ""}</Button>
                 {p.can.pay ? <Button size="lg" className="col-span-2" icon={<LuBanknote className="size-5" />} onClick={() => setDialog("pay")} disabled={!live.length || due <= 0}>Charge {fmt(due)}</Button> : null}
                 <Button variant="ghost" href={`/app/orders/${order.id}`} icon={<LuReceipt className="size-4" />} className="col-span-2">Order details</Button>
               </div>
