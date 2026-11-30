@@ -155,27 +155,41 @@ function Menu({ board }: { board: DisplayBoard }) {
   const box = useRef<HTMLDivElement>(null);
   const firstCopy = useRef<HTMLDivElement>(null);
   const [looping, setLooping] = useState(false);
+  // Reverse the repeated cycle so downward motion presents entries first-to-last at the top.
+  const loopMenu = [...board.menu].reverse().map((group) => ({ ...group, items: [...group.items].reverse() }));
+  const visibleMenu = looping ? loopMenu : board.menu;
   useEffect(() => {
     const el = box.current; const copy = firstCopy.current;
     if (!el || !copy) return;
     let raf = 0; let lastTime = 0;
     let hasOverflow = false;
+    let loopReady = false;
+    let activeHeight = 0;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tick = (time: number) => {
       const copyHeight = copy.scrollHeight;
       const elapsed = lastTime ? time - lastTime : 0;
       lastTime = time;
+      if (copyHeight !== activeHeight) {
+        activeHeight = copyHeight;
+        loopReady = false;
+      }
       const needsLoop = copyHeight > el.clientHeight + 4;
       if (needsLoop !== hasOverflow) {
         hasOverflow = needsLoop;
         setLooping(needsLoop);
       }
       const paused = reducedMotion.matches || document.hidden || el.contains(document.activeElement);
-      if (needsLoop && !paused) {
-        const next = el.scrollTop + elapsed * MENU_SCROLL_PX_PER_MS;
-        el.scrollTop = next >= copyHeight ? next % copyHeight : next;
+      if (needsLoop && !loopReady && el.scrollHeight > copyHeight + 4) {
+        el.scrollTop = copyHeight;
+        loopReady = true;
+      }
+      if (needsLoop && loopReady && !paused) {
+        const next = el.scrollTop - elapsed * MENU_SCROLL_PX_PER_MS;
+        el.scrollTop = ((next % copyHeight) + copyHeight) % copyHeight;
       } else if (!needsLoop) {
         el.scrollTop = 0;
+        loopReady = false;
       }
       raf = requestAnimationFrame(tick);
     };
@@ -188,7 +202,7 @@ function Menu({ board }: { board: DisplayBoard }) {
       <div ref={box} className="mt-3 min-h-0 flex-1 overflow-y-hidden">
         {Array.from({ length: looping ? 2 : 1 }, (_, copy) => (
           <div key={copy} ref={copy === 0 ? firstCopy : undefined} className="space-y-4" aria-hidden={copy === 1 || undefined}>
-            {board.menu.map((g) => (
+            {visibleMenu.map((g) => (
               <div key={g.name}>
                 <div className="mb-2 flex items-center gap-3"><h3 className="text-lg font-extrabold uppercase tracking-wider text-orange-400">{g.name}</h3><span className="h-px flex-1 bg-white/10" /></div>
                 <ul className="space-y-2">
