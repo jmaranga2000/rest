@@ -125,17 +125,17 @@ function Menu({ board }: { board: DisplayBoard }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current; if (!el) return;
-    let dir = 1; let raf = 0; let lastTime = 0; let holdUntil = performance.now() + 2000;
+    let dir = 1; let raf = 0; let lastTime = 0;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tick = (time: number) => {
       const max = el.scrollHeight - el.clientHeight;
       const elapsed = lastTime ? time - lastTime : 0;
       lastTime = time;
       const paused = reducedMotion.matches || document.hidden || el.contains(document.activeElement);
-      if (max > 4 && !paused && time >= holdUntil) {
+      if (max > 4 && !paused) {
         el.scrollTop = Math.max(0, Math.min(max, el.scrollTop + elapsed * MENU_SCROLL_PX_PER_MS * dir));
-        if (el.scrollTop >= max - 1 && dir > 0) { dir = -1; holdUntil = time + 1500; }
-        else if (el.scrollTop <= 0 && dir < 0) { dir = 1; holdUntil = time + 1500; }
+        if (el.scrollTop >= max && dir > 0) dir = -1;
+        else if (el.scrollTop <= 0 && dir < 0) dir = 1;
       }
       raf = requestAnimationFrame(tick);
     };
