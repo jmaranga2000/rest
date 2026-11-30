@@ -1,5 +1,5 @@
 import "./_env";
-import { getDb } from "@/platform/db";
+import { getDb, type Doc } from "@/platform/db";
 import { prepareDatabase } from "@/platform/bootstrap";
 import { provisionOrganization } from "@/modules/organizations/provision";
 import { createSession } from "@/platform/auth/sessions";
@@ -9,13 +9,26 @@ import { onboardingSchema, staffSchema } from "@/modules/admin/schema";
 import * as orders from "@/modules/orders/service";
 import { getCatalog } from "@/modules/menu/service";
 
-/** Creates a demo restaurant with staff, a menu, tables and a day of orders. Safe to re-run (skips if the demo owner exists). */
+/** Creates a demo restaurant with staff, a menu, tables and a day of orders. Safe to re-run. */
 async function main() {
   const db = await getDb();
   await prepareDatabase(db);
   const email = "demo@restaurant-os.test";
-  if (await db.col("users").findOne({ emailLower: email })) { console.log(`Demo already exists: ${email}`); process.exit(0); }
+  const makeSubscriptionInfinite = async (orgId: string) => {
+    const updated = await db.col("subscriptions").update({ orgId }, { $set: {
+      status: "active", trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd: null,
+      cancelAtPeriodEnd: false, updatedAt: new Date().toISOString(),
+    } });
+    if (!updated) throw new Error(`No subscription found for demo organisation ${orgId}`);
+  };
+  const existingOwner = await db.col<Doc & { orgId: string }>("users").findOne({ emailLower: email });
+  if (existingOwner) {
+    await makeSubscriptionInfinite(existingOwner.orgId);
+    console.log(`Demo already exists; subscription set to never expire: ${email}`);
+    process.exit(0);
+  }
   const { orgId, ownerId, branchId } = await provisionOrganization(db, { businessName: "Mama Oliech Kitchen", ownerName: "Olivia Wanjiru", ownerEmail: email, ownerPassword: "Savanna-Orchid-2026!" });
+  await makeSubscriptionInfinite(orgId);
   const ctxFor = async (uid: string) => loadContext(db, (await createSession(db, { orgId, userId: uid, branchId, kind: "web" })).token);
   const owner = await ctxFor(ownerId);
   await admin.completeOnboarding(owner, onboardingSchema.parse({ currency: "KES", timezone: "Africa/Nairobi", taxRatePercent: "16", taxInclusive: "on", tableCount: "8", sampleMenu: "on" }));

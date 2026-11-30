@@ -130,7 +130,7 @@ function Menu({ board }: { board: DisplayBoard }) {
       const max = el.scrollHeight - el.clientHeight;
       const elapsed = lastTime ? Math.min(time - lastTime, 50) : 0;
       lastTime = time;
-      const paused = reducedMotion.matches || document.hidden || el.matches(":hover") || el.contains(document.activeElement);
+      const paused = reducedMotion.matches || document.hidden || el.contains(document.activeElement);
       if (max > 4 && !paused && time >= holdUntil) {
         el.scrollTop += elapsed * 0.018 * dir;
         if (el.scrollTop >= max - 1 && dir > 0) { dir = -1; holdUntil = time + 1500; }

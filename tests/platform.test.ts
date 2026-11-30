@@ -99,6 +99,12 @@ describe("subscription access", () => {
     const later = new Date(new Date(period).getTime() + (GRACE_DAYS + 1) * 86_400_000);
     assert.equal(subscriptionAccess({ ...base, status: "active", currentPeriodEnd: period }, "active", later).level, "read_only");
   });
+  it("active subscriptions without an end date never expire", () => {
+    const farFuture = new Date("2099-01-01T00:00:00Z");
+    assert.deepEqual(subscriptionAccess({ ...base, status: "active" }, "active", farFuture), {
+      level: "full", reason: "ok", daysLeft: null,
+    });
+  });
   it("suspension always blocks", () => {
     assert.equal(subscriptionAccess({ ...base, status: "active" }, "suspended", now).level, "blocked");
     assert.equal(subscriptionAccess({ ...base, status: "suspended" }, "active", now).level, "blocked");
