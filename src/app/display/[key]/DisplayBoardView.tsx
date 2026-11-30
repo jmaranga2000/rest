@@ -6,6 +6,7 @@ import type { BoardOrder, DisplayBoard } from "@/modules/admin/service";
 import { formatMoney } from "@/platform/money";
 
 const TYPE_LABEL: Record<string, string> = { dine_in: "Dine in", takeaway: "Takeaway", delivery: "Delivery" };
+const MENU_SCROLL_PX_PER_MS = 0.04;
 
 /** Customer-facing screen for a TV or tablet. Public, no login, always dark. Refreshes itself every few seconds. */
 export function DisplayBoardView({ board, now: initialNow }: { board: DisplayBoard; now?: string }) {
@@ -128,11 +129,11 @@ function Menu({ board }: { board: DisplayBoard }) {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tick = (time: number) => {
       const max = el.scrollHeight - el.clientHeight;
-      const elapsed = lastTime ? Math.min(time - lastTime, 50) : 0;
+      const elapsed = lastTime ? time - lastTime : 0;
       lastTime = time;
       const paused = reducedMotion.matches || document.hidden || el.contains(document.activeElement);
       if (max > 4 && !paused && time >= holdUntil) {
-        el.scrollTop += elapsed * 0.018 * dir;
+        el.scrollTop = Math.max(0, Math.min(max, el.scrollTop + elapsed * MENU_SCROLL_PX_PER_MS * dir));
         if (el.scrollTop >= max - 1 && dir > 0) { dir = -1; holdUntil = time + 1500; }
         else if (el.scrollTop <= 0 && dir < 0) { dir = 1; holdUntil = time + 1500; }
       }
